@@ -4,7 +4,7 @@ name: Sync Upstream
 # releases tagged v<upstream-base>-acosx.N that carry the fork-only commits
 # (pre-merged upstream PRs such as Wei-Shaw/sub2api#8608). The fork's Release
 # workflow builds those tags, so installs and in-app updates follow the fork
-# while automatically picking up every new upstream release.
+# while publishing the fork version explicitly stamped on main.
 
 on:
   schedule:
@@ -127,11 +127,18 @@ jobs:
             printf '%s\n' "$tag_list" | sed 's/^/- `/'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          committed_version=$(git show HEAD:backend/cmd/server/VERSION | tr -d '\r')
           pushed=0
           while IFS= read -r base; do
             [ -n "$base" ] || continue
             n=$(printf '%s\n' "$origin_tags" | grep -c "^${base}-acosx\." || true)
             fork_tag="${base}-acosx.$((n + 1))"
+            # A catch-up can contain multiple upstream tags, but HEAD has one VERSION.
+            # Do not create tags that the release workflow would reject.
+            if [ "v$committed_version" != "$fork_tag" ]; then
+              echo "Skipping $fork_tag: HEAD VERSION is $committed_version." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
             git tag -a "$fork_tag" -m "Fork release: upstream ${base} + fork patches (AcosX/sub2api)
 
             Tracks upstream ${base} with fork-only commits pre-merged (e.g. PR
